@@ -10,6 +10,7 @@ import org.folio.config.ApplicationConfig;
 import org.folio.dbschema.ObjectMapperTool;
 import org.folio.rest.resource.interfaces.InitAPI;
 import org.folio.spring.SpringContextUtil;
+import org.folio.verticles.CalendarTriggerConsumersVerticle;
 import org.folio.verticles.EdiExportOrdersHistoryConsumersVerticle;
 import org.folio.verticles.InventoryHoldingCreateConsumersVerticle;
 import org.folio.verticles.InventoryHoldingUpdateConsumersVerticle;
@@ -36,6 +37,7 @@ public class InitAPIs implements InitAPI {
   private static final String INVENTORY_HOLDING_CREATE_CONSUMERS = "inventory-holding-create-consumers";
   private static final String INVENTORY_HOLDING_UPDATE_CONSUMERS = "inventory-holding-update-consumers";
   private static final String EDI_EXPORT_ORDERS_HISTORY_CONSUMERS = "edi-export-orders-history-consumers";
+  private static final String CALENDAR_TRIGGER_CONSUMERS = "calendar-trigger-consumers";
 
   @Value("${edi-export.consumer.verticle.instancesNumber:1}")
   private int ediExportConsumerVerticleNumber;
@@ -61,6 +63,11 @@ public class InitAPIs implements InitAPI {
   private int holdingUpdateConsumerVerticleNumber;
   @Value("${holding.update.consumer.pool.size:5}")
   private int holdingUpdateConsumerPoolSize;
+
+  @Value("${calendar-trigger.consumer.verticle.instancesNumber:1}")
+  private int calendarTriggerConsumerVerticleNumber;
+  @Value("${calendar-trigger.consumer.pool.size:5}")
+  private int calendarTriggerConsumerPoolSize;
 
   @Value("${consumer.verticle.mandatory:false}")
   private boolean isConsumersVerticleMandatory;
@@ -112,7 +119,8 @@ public class InitAPIs implements InitAPI {
       deployVerticle(INVENTORY_ITEM_UPDATE_CONSUMERS, itemUpdateConsumerVerticleNumber, itemUpdateConsumerPoolSize, InventoryItemUpdateConsumersVerticle.class, vertx, springContext),
       deployVerticle(INVENTORY_HOLDING_CREATE_CONSUMERS, holdingCreateConsumerVerticleNumber, holdingCreateConsumerPoolSize, InventoryHoldingCreateConsumersVerticle.class, vertx, springContext),
       deployVerticle(INVENTORY_HOLDING_UPDATE_CONSUMERS, holdingUpdateConsumerVerticleNumber, holdingUpdateConsumerPoolSize, InventoryHoldingUpdateConsumersVerticle.class, vertx, springContext),
-      deployVerticle(EDI_EXPORT_ORDERS_HISTORY_CONSUMERS, ediExportConsumerVerticleNumber, ediExportConsumerPoolSize, EdiExportOrdersHistoryConsumersVerticle.class, vertx, springContext)
+      deployVerticle(EDI_EXPORT_ORDERS_HISTORY_CONSUMERS, ediExportConsumerVerticleNumber, ediExportConsumerPoolSize, EdiExportOrdersHistoryConsumersVerticle.class, vertx, springContext),
+      deployVerticle(CALENDAR_TRIGGER_CONSUMERS, calendarTriggerConsumerVerticleNumber, calendarTriggerConsumerPoolSize, CalendarTriggerConsumersVerticle.class, vertx, springContext)
     );
     return Future.all(consumers)
       .onSuccess(future -> log.info("deployKafkaConsumersVerticles:: All {} consumer(s) was successfully started", consumers.size()))

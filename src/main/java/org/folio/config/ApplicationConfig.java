@@ -8,6 +8,8 @@ import org.folio.dao.ExtensionRepository;
 import org.folio.dao.PieceClaimingRepository;
 import org.folio.dao.PostgresClientFactory;
 import org.folio.dao.audit.AuditOutboxEventsLogRepository;
+import org.folio.dao.calendar.CalendarMatchPostgresRepository;
+import org.folio.dao.calendar.CalendarMatchRepository;
 import org.folio.dao.export.ExportHistoryPostgresRepository;
 import org.folio.dao.export.ExportHistoryRepository;
 import org.folio.dao.lines.PoLinesDAO;
@@ -22,6 +24,8 @@ import org.folio.rest.jaxrs.model.CreateInventoryType;
 import org.folio.rest.jaxrs.model.OrderLinePatchOperationType;
 import org.folio.service.UserService;
 import org.folio.services.batch.BatchTrackingService;
+import org.folio.services.calendar.CalendarMatchProducer;
+import org.folio.services.calendar.CalendarTriggerService;
 import org.folio.services.consortium.ConsortiumConfigurationService;
 import org.folio.services.inventory.HoldingsService;
 import org.folio.services.inventory.InstancesService;
@@ -46,6 +50,7 @@ import org.folio.services.setting.CommonSettingsService;
 import org.folio.services.setting.SettingService;
 import org.folio.services.title.TitleService;
 import org.folio.services.user.NoOpUserService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
@@ -232,5 +237,22 @@ public class ApplicationConfig {
   @Bean
   RestClient restClient() {
     return new RestClient();
+  }
+
+  @Bean
+  CalendarMatchRepository calendarMatchRepository() {
+    return new CalendarMatchPostgresRepository();
+  }
+
+  @Bean
+  CalendarMatchProducer calendarMatchProducer(KafkaConfig kafkaConfig) {
+    return new CalendarMatchProducer(kafkaConfig);
+  }
+
+  @Bean
+  CalendarTriggerService calendarTriggerService(CalendarMatchRepository calendarMatchRepository,
+                                                CalendarMatchProducer calendarMatchProducer,
+                                                @Value("${CALENDAR_MATCH_CHUNK_SIZE:500}") int chunkSize) {
+    return new CalendarTriggerService(calendarMatchRepository, calendarMatchProducer, chunkSize);
   }
 }
