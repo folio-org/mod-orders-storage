@@ -59,9 +59,6 @@ public class CalendarMatchPostgresRepository implements CalendarMatchRepository 
     LIMIT $3
     """;
 
-  // The conditions of the inner query repeat the predicate of the partial index purchase_order_review_period_open
-  // (calendar_trigger_indexes.sql), keep them in sync. The CASE protects the casts from malformed values: the planner
-  // may evaluate the outer condition on target_date before the inner conditions.
   private static final String ORDER_REVIEW_PERIOD_OPEN_SQL = """
     SELECT *
     FROM (

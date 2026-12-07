@@ -213,7 +213,7 @@
     },
     {
       "run": "after",
-      "snippetPath": "calendar_trigger_indexes.sql",
+      "snippetPath": "calendar_notification_indexes.sql",
       "fromModuleVersion": "mod-orders-storage-15.0.0"
     }
   ],
