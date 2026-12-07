@@ -208,9 +208,8 @@ public class StorageTestSuite {
   }
 
   @AfterAll
-  public static void after() throws InterruptedException, ExecutionException, TimeoutException, MalformedURLException {
+  public static void after() throws InterruptedException, ExecutionException, TimeoutException {
     log.info("Delete tenant");
-    kafkaContainer.stop();
     deleteTenant(tenantJob, TENANT_HEADER);
 
     CompletableFuture<String> undeploymentComplete = new CompletableFuture<>();
@@ -224,6 +223,7 @@ public class StorageTestSuite {
     });
 
     undeploymentComplete.get(20, TimeUnit.SECONDS);
+    kafkaContainer.stop();
     log.info("Stop database");
     PostgresClient.stopPostgresTester();
   }
