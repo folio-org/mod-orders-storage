@@ -59,6 +59,7 @@ import org.folio.rest.impl.EntititesCustomFieldsTest;
 import org.folio.rest.impl.HelperUtilsTest;
 import org.folio.rest.impl.OrdersAPITest;
 import org.folio.rest.impl.PiecesAPITest;
+import org.folio.rest.impl.PoLineTransmissionMethodQueryTest;
 import org.folio.rest.impl.PoLineBatchAPITest;
 import org.folio.rest.impl.PoNumberTest;
 import org.folio.rest.impl.PrefixDeprecatedQueryTest;
@@ -75,10 +76,11 @@ import org.folio.rest.impl.WrapperPiecesAPITest;
 import org.folio.rest.jaxrs.model.TenantJob;
 import org.folio.rest.persist.DBClientTest;
 import org.folio.rest.persist.ExceptionUtilTest;
+import org.folio.services.calendar.CalendarTriggerServiceTest;
+import org.folio.util.AuditUtilsTest;
 import org.folio.rest.persist.PostgresClient;
 import org.folio.rest.tools.client.test.HttpClientMock2;
 import org.folio.rest.tools.utils.NetworkUtils;
-import org.folio.services.calendar.CalendarTriggerServiceTest;
 import org.folio.services.consortium.ConsortiumConfigurationServiceTest;
 import org.folio.services.inventory.HoldingsServiceTest;
 import org.folio.services.inventory.InventoryUpdateServiceTest;
@@ -119,6 +121,8 @@ public class StorageTestSuite {
   private static final DockerImageName KAFKA_IMAGE_NAME = DockerImageName.parse("apache/kafka-native:4.2.0");
   private static final KafkaContainer kafkaContainer = getKafkaContainer();
   public static final String KAFKA_ENV_VALUE = "test-env";
+  private static final Duration KAFKA_OBSERVE_TIMEOUT = Duration.ofSeconds(30);
+  private static final Duration KAFKA_POLL_INTERVAL = Duration.ofMillis(500);
   private static final String KAFKA_HOST = "KAFKA_HOST";
   private static final String KAFKA_PORT = "KAFKA_PORT";
   private static final String KAFKA_ENV = "ENV";
@@ -204,8 +208,9 @@ public class StorageTestSuite {
   }
 
   @AfterAll
-  public static void after() throws InterruptedException, ExecutionException, TimeoutException {
+  public static void after() throws InterruptedException, ExecutionException, TimeoutException, MalformedURLException {
     log.info("Delete tenant");
+    kafkaContainer.stop();
     deleteTenant(tenantJob, TENANT_HEADER);
 
     CompletableFuture<String> undeploymentComplete = new CompletableFuture<>();
@@ -219,7 +224,6 @@ public class StorageTestSuite {
     });
 
     undeploymentComplete.get(20, TimeUnit.SECONDS);
-    kafkaContainer.stop();
     log.info("Stop database");
     PostgresClient.stopPostgresTester();
   }
@@ -245,7 +249,34 @@ public class StorageTestSuite {
   @SneakyThrows
   public static List<String> checkKafkaEventSent(String tenant, String eventType, int expected, String userId) {
     String topicToObserve = formatToKafkaTopicName(tenant, eventType);
-    return observeTopic(topicToObserve, userId);
+    return observeTopic(topicToObserve, expected, userId);
+  }
+
+  private static List<String> observeTopic(String topic, int expected, String userId) {
+    List<String> result = new ArrayList<>();
+    long deadline = System.nanoTime() + KAFKA_OBSERVE_TIMEOUT.toNanos();
+    try (var kafkaConsumer = createKafkaConsumer()) {
+      kafkaConsumer.subscribe(List.of(topic));
+      if (expected <= 0) {
+        collectUserRecords(kafkaConsumer.poll(KAFKA_OBSERVE_TIMEOUT), userId, result);
+        return result;
+      }
+      long remaining;
+      while (result.size() < expected && (remaining = deadline - System.nanoTime()) > 0) {
+        var pollTimeout = Duration.ofNanos(Math.min(remaining, KAFKA_POLL_INTERVAL.toNanos()));
+        collectUserRecords(kafkaConsumer.poll(pollTimeout), userId, result);
+      }
+    }
+    return result;
+  }
+
+  private static void collectUserRecords(ConsumerRecords<String, String> records, String userId, List<String> result) {
+    records.forEach(rec -> {
+      var header = rec.headers().lastHeader(RestVerticle.OKAPI_USERID_HEADER.toLowerCase());
+      if (header != null && new String(header.value()).equalsIgnoreCase(userId)) {
+        result.add(rec.value());
+      }
+    });
   }
 
   @SneakyThrows
@@ -256,23 +287,6 @@ public class StorageTestSuite {
       kafkaConsumer.poll(pollTimeout).forEach(rec -> obtainedRecords.add(rec.value()));
     }
     return obtainedRecords;
-  }
-
-  private static List<String> observeTopic(String topic, String userId) {
-    List<String> result = new ArrayList<>();
-    ConsumerRecords<String, String> records;
-    try (var kafkaConsumer = createKafkaConsumer()) {
-      kafkaConsumer.subscribe(List.of(topic));
-      records = kafkaConsumer.poll(Duration.ofSeconds(30));
-    }
-    records.forEach(rec -> {
-      var header = rec.headers().lastHeader(RestVerticle.OKAPI_USERID_HEADER.toLowerCase());
-      if (header != null && new String(header.value()).equalsIgnoreCase(userId)) {
-        result.add(rec.value());
-      }
-    });
-
-    return result;
   }
 
   private static KafkaConsumer<String, String> createKafkaConsumer() {
@@ -346,6 +360,8 @@ public class StorageTestSuite {
   @Nested
   class ExceptionUtilTestNested extends ExceptionUtilTest {}
   @Nested
+  class AuditUtilsTestNested extends AuditUtilsTest {}
+  @Nested
   class ResponseUtilTestNested extends ResponseUtilTest {}
   @Nested
   class EdiExportOrdersHistoryAsyncRecordHandlerTestNested extends EdiExportOrdersHistoryAsyncRecordHandlerTest {}
@@ -408,6 +424,9 @@ public class StorageTestSuite {
 
   @Nested
   class AcquisitionMethodDeprecatedQueryTestNested extends AcquisitionMethodDeprecatedQueryTest {}
+
+  @Nested
+  class PoLineTransmissionMethodQueryTestNested extends PoLineTransmissionMethodQueryTest {}
 
   @Nested
   class CalendarTriggerServiceTestNested extends CalendarTriggerServiceTest {}
