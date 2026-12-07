@@ -2,6 +2,7 @@
 
 ### Stories
 * [MODORDSTOR-522](https://folio-org.atlassian.net/browse/MODORDSTOR-522) - Support deprecated flag on acquisition methods
+* [THUN-291](https://folio-org.atlassian.net/browse/THUN-291) - mod-orders-storage: process calendar trigger events
 
 ## 14.0.0 - Released (Trillium R1 2025)
 The primary focus of this release was to upgrade to Vert.x 5.0, implement FQM entity types, improve batch processing and audit logging, and enhance receiving functionality.
