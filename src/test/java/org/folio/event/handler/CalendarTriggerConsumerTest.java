@@ -51,15 +51,7 @@ public class CalendarTriggerConsumerTest extends TestBase {
 
   @AfterEach
   void cleanUp() throws Exception {
-    var client = new DBClient(StorageTestSuite.getVertx(), TENANT_NAME);
-    for (var id : lineIds) {
-      await(client.getPgClient().execute("DELETE FROM %s.%s WHERE id = $1".formatted(SCHEMA, PO_LINE_TABLE),
-        Tuple.of(UUID.fromString(id))));
-    }
-    for (var id : orderIds) {
-      await(client.getPgClient().execute("DELETE FROM %s.%s WHERE id = $1".formatted(SCHEMA, PURCHASE_ORDER_TABLE),
-        Tuple.of(UUID.fromString(id))));
-    }
+    await(deleteByIds(PO_LINE_TABLE, lineIds).compose(v -> deleteByIds(PURCHASE_ORDER_TABLE, orderIds)));
     lineIds.clear();
     orderIds.clear();
   }
