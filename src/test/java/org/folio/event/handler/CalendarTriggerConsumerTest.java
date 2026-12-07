@@ -37,7 +37,6 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.sqlclient.Tuple;
 
 public class CalendarTriggerConsumerTest extends TestBase {
-
   private static final String TRIGGER_EVENT_TOPIC = KAFKA_ENV_VALUE + ".Default.diku.NOTIFICATION_CALENDAR_TRIGGER";
   private static final String SCHEMA = convertToPsqlStandard(TENANT_NAME);
   private static final long MATCH_TIMEOUT_MS = 60_000;
@@ -45,7 +44,6 @@ public class CalendarTriggerConsumerTest extends TestBase {
   private static final String TODAY = "2099-05-01";
   private static final String IN_A_WEEK = "2099-05-08";
   private static final String NOT_A_TARGET_DATE = "2099-05-02";
-  public static final String TENANT_ID = "diku";
 
   private final Set<String> orderIds = new HashSet<>();
   private final Set<String> lineIds = new HashSet<>();
@@ -83,7 +81,7 @@ public class CalendarTriggerConsumerTest extends TestBase {
 
     List<CalendarMatchEvent> matchEvents = awaitMatchEvents(ordersTrigger.getId(), 4);
     matchEvents.forEach(event -> {
-      assertEquals(TENANT_ID, event.getTenant());
+      assertEquals(TENANT_NAME, event.getTenant());
       assertEquals("mod-orders-storage", event.getSourceModule());
       assertEquals(TODAY, event.getBusinessDate());
     });
@@ -159,7 +157,7 @@ public class CalendarTriggerConsumerTest extends TestBase {
   private static CalendarTriggerEvent triggerEvent(String targetModule) {
     return new CalendarTriggerEvent()
       .withId(UUID.randomUUID().toString())
-      .withTenant(TENANT_ID)
+      .withTenant(TENANT_NAME)
       .withTargetModule(targetModule)
       .withBusinessDate(TODAY)
       .withRules(List.of(
@@ -177,7 +175,7 @@ public class CalendarTriggerConsumerTest extends TestBase {
 
   private static void sendTriggerEvent(CalendarTriggerEvent event) {
     Map<String, String> headers =
-      Map.of(XOkapiHeaders.TENANT, TENANT_ID, "x-folio-target-module", event.getTargetModule());
+      Map.of(XOkapiHeaders.TENANT, TENANT_NAME, "x-folio-target-module", event.getTargetModule());
     sendKafkaRecord(TRIGGER_EVENT_TOPIC, event.getTargetModule(), Json.encode(event), headers);
   }
 
@@ -200,7 +198,7 @@ public class CalendarTriggerConsumerTest extends TestBase {
   }
 
   private void readNewMatchEvents() {
-    checkKafkaEventSent(TENANT_ID, CALENDAR_MATCH_TOPIC, POLL_TIMEOUT)
+    checkKafkaEventSent(TENANT_NAME, CALENDAR_MATCH_TOPIC, POLL_TIMEOUT)
       .forEach(value -> received.add(Json.decodeValue(value, CalendarMatchEvent.class)));
   }
 
