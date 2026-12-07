@@ -91,6 +91,22 @@ The event payload has the following structure:
 Default value for all partitions is 1.
 Kafka partition key for all the events is entity id.
 
+### Calendar-based notifications
+The module consumes `NOTIFICATION_CALENDAR_TRIGGER` events (only the ones with the header
+`x-folio-target-module: mod-orders-storage`), finds the orders and order lines (regardless of their statuses) whose dates
+equal one of the event's target dates, and publishes them to `NOTIFICATION_CALENDAR_MATCH`, one event per page of matches.
+
+| Intent                  | Entity type  | Matched when                                                                                                            |
+|-------------------------|--------------|-------------------------------------------------------------------------------------------------------------------------|
+| `OrderReviewDue`        | `order`      | ongoing order, `ongoing.isSubscription` is not true, `ongoing.reviewDate` is a target date                              |
+| `OrderRenewalDue`       | `order`      | ongoing order, `ongoing.isSubscription` is true, `ongoing.renewalDate` is a target date                                 |
+| `OrderReviewPeriodOpen` | `order`      | ongoing order, `ongoing.isSubscription` is true, `reviewPeriod` > 0, `renewalDate - reviewPeriod` days is a target date |
+| `POLSubscriptionEnding` | `order-line` | `details.subscriptionTo` is a target date, any order line                                                               |
+
+| Name                      | Default value | Description                                                                          |
+|---------------------------|---------------|--------------------------------------------------------------------------------------|
+| CALENDAR_MATCH_CHUNK_SIZE | 500           | Number of matches (orders or order lines) in one `NOTIFICATION_CALENDAR_MATCH` event |
+
 ### Issue tracker
 
 See project [MODORDSTOR](https://issues.folio.org/browse/MODORDSTOR)
