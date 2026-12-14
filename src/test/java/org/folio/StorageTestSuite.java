@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
@@ -22,11 +23,17 @@ import java.util.concurrent.TimeoutException;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.folio.dao.calendar.CalendarMatchPostgresRepositoryTest;
 import org.folio.dao.lines.PoLinesPostgresDAOTest;
 import org.folio.event.KafkaEventUtilTest;
+import org.folio.event.handler.CalendarTriggerConsumerTest;
 import org.folio.event.handler.EdiExportOrdersHistoryAsyncRecordHandlerTest;
 import org.folio.event.handler.HoldingCreateAsyncRecordHandlerTest;
 import org.folio.event.handler.HoldingUpdateAsyncRecordHandlerTest;
@@ -70,6 +77,8 @@ import org.folio.rest.impl.WrapperPiecesAPITest;
 import org.folio.rest.jaxrs.model.TenantJob;
 import org.folio.rest.persist.DBClientTest;
 import org.folio.rest.persist.ExceptionUtilTest;
+import org.folio.services.calendar.CalendarTriggerServiceTest;
+import org.folio.util.AuditUtilsTest;
 import org.folio.rest.persist.PostgresClient;
 import org.folio.rest.tools.client.test.HttpClientMock2;
 import org.folio.rest.tools.utils.NetworkUtils;
@@ -114,6 +123,8 @@ public class StorageTestSuite {
   private static final DockerImageName KAFKA_IMAGE_NAME = DockerImageName.parse("apache/kafka-native:4.2.0");
   private static final KafkaContainer kafkaContainer = getKafkaContainer();
   public static final String KAFKA_ENV_VALUE = "test-env";
+  private static final Duration KAFKA_OBSERVE_TIMEOUT = Duration.ofSeconds(30);
+  private static final Duration KAFKA_POLL_INTERVAL = Duration.ofMillis(500);
   private static final String KAFKA_HOST = "KAFKA_HOST";
   private static final String KAFKA_PORT = "KAFKA_PORT";
   private static final String KAFKA_ENV = "ENV";
@@ -199,9 +210,8 @@ public class StorageTestSuite {
   }
 
   @AfterAll
-  public static void after() throws InterruptedException, ExecutionException, TimeoutException, MalformedURLException {
+  public static void after() throws InterruptedException, ExecutionException, TimeoutException {
     log.info("Delete tenant");
-    kafkaContainer.stop();
     deleteTenant(tenantJob, TENANT_HEADER);
 
     CompletableFuture<String> undeploymentComplete = new CompletableFuture<>();
@@ -215,6 +225,7 @@ public class StorageTestSuite {
     });
 
     undeploymentComplete.get(20, TimeUnit.SECONDS);
+    kafkaContainer.stop();
     log.info("Stop database");
     PostgresClient.stopPostgresTester();
   }
@@ -240,24 +251,44 @@ public class StorageTestSuite {
   @SneakyThrows
   public static List<String> checkKafkaEventSent(String tenant, String eventType, int expected, String userId) {
     String topicToObserve = formatToKafkaTopicName(tenant, eventType);
-    return observeTopic(topicToObserve, userId);
+    return observeTopic(topicToObserve, expected, userId);
   }
 
-  private static List<String> observeTopic(String topic, String userId) {
+  private static List<String> observeTopic(String topic, int expected, String userId) {
     List<String> result = new ArrayList<>();
-    ConsumerRecords<String, String> records;
+    long deadline = System.nanoTime() + KAFKA_OBSERVE_TIMEOUT.toNanos();
     try (var kafkaConsumer = createKafkaConsumer()) {
       kafkaConsumer.subscribe(List.of(topic));
-      records = kafkaConsumer.poll(Duration.ofSeconds(30));
+      if (expected <= 0) {
+        collectUserRecords(kafkaConsumer.poll(KAFKA_OBSERVE_TIMEOUT), userId, result);
+        return result;
+      }
+      long remaining;
+      while (result.size() < expected && (remaining = deadline - System.nanoTime()) > 0) {
+        var pollTimeout = Duration.ofNanos(Math.min(remaining, KAFKA_POLL_INTERVAL.toNanos()));
+        collectUserRecords(kafkaConsumer.poll(pollTimeout), userId, result);
+      }
     }
+    return result;
+  }
+
+  private static void collectUserRecords(ConsumerRecords<String, String> records, String userId, List<String> result) {
     records.forEach(rec -> {
       var header = rec.headers().lastHeader(RestVerticle.OKAPI_USERID_HEADER.toLowerCase());
       if (header != null && new String(header.value()).equalsIgnoreCase(userId)) {
         result.add(rec.value());
       }
     });
+  }
 
-    return result;
+  @SneakyThrows
+  public static List<String> checkKafkaEventSent(String tenant, String eventType, Duration pollTimeout) {
+    var obtainedRecords = new ArrayList<String>();
+    try (var kafkaConsumer = createKafkaConsumer()) {
+      kafkaConsumer.subscribe(List.of(formatToKafkaTopicName(tenant, eventType)));
+      kafkaConsumer.poll(pollTimeout).forEach(rec -> obtainedRecords.add(rec.value()));
+    }
+    return obtainedRecords;
   }
 
   private static KafkaConsumer<String, String> createKafkaConsumer() {
@@ -268,6 +299,23 @@ public class StorageTestSuite {
     consumerProperties.put(ConsumerConfig.GROUP_ID_CONFIG, "test-group");
     consumerProperties.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
     return new KafkaConsumer<>(consumerProperties);
+  }
+
+  @SneakyThrows
+  public static void sendKafkaRecord(String topic, String key, String value, Map<String, String> headers) {
+    var producerRecord = new ProducerRecord<>(topic, key, value);
+    headers.forEach((name, headerValue) -> producerRecord.headers().add(name, headerValue.getBytes()));
+    try (var kafkaProducer = createKafkaProducer()) {
+      kafkaProducer.send(producerRecord).get(30, TimeUnit.SECONDS);
+    }
+  }
+
+  private static KafkaProducer<String, String> createKafkaProducer() {
+    Properties producerProperties = new Properties();
+    producerProperties.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaContainer.getBootstrapServers());
+    producerProperties.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+    producerProperties.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+    return new KafkaProducer<>(producerProperties);
   }
 
   private static KafkaContainer getKafkaContainer() {
@@ -317,6 +365,8 @@ public class StorageTestSuite {
   class DBClientTestNested extends DBClientTest {}
   @Nested
   class ExceptionUtilTestNested extends ExceptionUtilTest {}
+  @Nested
+  class AuditUtilsTestNested extends AuditUtilsTest {}
   @Nested
   class ResponseUtilTestNested extends ResponseUtilTest {}
   @Nested
@@ -383,4 +433,13 @@ public class StorageTestSuite {
 
   @Nested
   class PoLineTransmissionMethodQueryTestNested extends PoLineTransmissionMethodQueryTest {}
+
+  @Nested
+  class CalendarTriggerServiceTestNested extends CalendarTriggerServiceTest {}
+
+  @Nested
+  class CalendarMatchPostgresRepositoryTestNested extends CalendarMatchPostgresRepositoryTest {}
+
+  @Nested
+  class CalendarTriggerConsumerTestNested extends CalendarTriggerConsumerTest {}
 }
