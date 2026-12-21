@@ -14,20 +14,27 @@ import static org.folio.rest.util.TestConfig.X_OKAPI_URL;
 import static org.folio.rest.utils.TestEntities.TITLES;
 import static org.folio.rest.RestVerticle.OKAPI_HEADER_TENANT;
 import static org.folio.rest.RestVerticle.OKAPI_USERID_HEADER;
+import static org.folio.rest.persist.PostgresClient.convertToPsqlStandard;
 import static org.hamcrest.Matchers.equalTo;
 import static org.junit.Assert.assertEquals;
 
 import io.restassured.http.ContentType;
 import io.restassured.http.Header;
 import io.restassured.response.Response;
+import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
+import io.vertx.sqlclient.Row;
+import io.vertx.sqlclient.RowSet;
+import io.vertx.sqlclient.Tuple;
 import java.io.InputStream;
 import java.net.MalformedURLException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import org.apache.commons.io.IOUtils;
@@ -36,6 +43,7 @@ import org.folio.StorageTestSuite;
 import org.folio.config.ApplicationConfig;
 import org.folio.rest.jaxrs.model.PieceAuditEvent;
 import org.folio.rest.jaxrs.model.TitleCollection;
+import org.folio.rest.persist.DBClient;
 import org.folio.rest.utils.TestEntities;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
@@ -382,5 +390,11 @@ public abstract class TestBase {
     assertNotNull(event.getPieceSnapshot());
     assertNotNull(event.getTitleSnapshot());
     Assertions.assertEquals(event.getPieceSnapshot().getTitleId(), event.getTitleSnapshot().getId());
+  }
+
+  protected Future<RowSet<Row>> deleteByIds(String table, Collection<String> ids) {
+    var uuids = ids.stream().map(UUID::fromString).toArray(UUID[]::new);
+    var query = "DELETE FROM %s.%s WHERE id = ANY($1)".formatted(convertToPsqlStandard(TENANT_NAME), table);
+    return new DBClient(StorageTestSuite.getVertx(), TENANT_NAME).getPgClient().execute(query, Tuple.of(uuids));
   }
 }
