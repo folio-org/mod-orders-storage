@@ -23,6 +23,7 @@ import org.folio.dao.PostgresClientFactory;
 import org.folio.dao.audit.AuditOutboxEventsLogRepository;
 import org.folio.dao.order.OrderDAO;
 import org.folio.event.dto.AuditEntityWrapper;
+import org.folio.rest.jaxrs.model.OrderAuditEvent;
 import org.folio.rest.jaxrs.model.OrderLineAuditEvent;
 import org.folio.rest.jaxrs.model.OutboxEventLog;
 import org.folio.rest.jaxrs.model.Piece;
@@ -100,12 +101,33 @@ public class AuditOutboxServiceTest {
       .withPayload("{}");
     when(outboxRepository.fetchEventLogs(any(), any())).thenReturn(Future.succeededFuture(List.of(eventLog)));
     when(outboxRepository.deleteBatch(any(), any(), any())).thenReturn(Future.succeededFuture(1));
-    when(producer.sendOrderEvent(any(), any(), any())).thenReturn(Future.succeededFuture(true));
+    when(producer.sendOrderEvent(any(), any(), any(), any())).thenReturn(Future.succeededFuture(true));
 
     Future<Integer> result = auditOutboxService.processOutboxEventLogs(okapiHeaders);
 
     assertTrue(result.succeeded());
     assertEquals(1, result.result());
+    verify(producer).sendOrderEvent(eq("eventId"), any(), eq(OrderAuditEvent.Action.CREATE), any());
+  }
+
+  @Test
+  void processOutboxEventLogs_resendsEventWithSameId_whenLogDeletionFailed() {
+    mockTransaction();
+    var eventId = UUID.randomUUID().toString();
+    OutboxEventLog eventLog = new OutboxEventLog()
+      .withEventId(eventId)
+      .withEntityType(OutboxEventLog.EntityType.ORDER)
+      .withAction("Edit")
+      .withPayload("{}");
+    when(outboxRepository.fetchEventLogs(any(), any())).thenReturn(Future.succeededFuture(List.of(eventLog)));
+    when(outboxRepository.deleteBatch(any(), any(), any()))
+      .thenReturn(Future.failedFuture("Deletion failed"), Future.succeededFuture(1));
+    when(producer.sendOrderEvent(any(), any(), any(), any())).thenReturn(Future.succeededFuture(true));
+
+    assertTrue(auditOutboxService.processOutboxEventLogs(okapiHeaders).failed());
+    assertTrue(auditOutboxService.processOutboxEventLogs(okapiHeaders).succeeded());
+
+    verify(producer, times(2)).sendOrderEvent(eq(eventId), any(), eq(OrderAuditEvent.Action.EDIT), any());
   }
 
   @Test
@@ -117,7 +139,7 @@ public class AuditOutboxServiceTest {
       .withAction("Create")
       .withPayload("{}");
     when(outboxRepository.fetchEventLogs(any(), any())).thenReturn(Future.succeededFuture(List.of(eventLog)));
-    when(producer.sendOrderEvent(any(), any(), any())).thenThrow(new RuntimeException("Producer error"));
+    when(producer.sendOrderEvent(any(), any(), any(), any())).thenThrow(new RuntimeException("Producer error"));
 
     Future<Integer> result = auditOutboxService.processOutboxEventLogs(okapiHeaders);
 
@@ -151,7 +173,7 @@ public class AuditOutboxServiceTest {
       .withAction("Edit")
       .withPayload("{}");
     when(outboxRepository.fetchEventLogs(any(), any())).thenReturn(Future.succeededFuture(List.of(eventLog)));
-    when(producer.sendPieceEvent(any(), any(), any())).thenThrow(new IllegalArgumentException("Metadata is missing"));
+    when(producer.sendPieceEvent(any(), any(), any(), any())).thenThrow(new IllegalArgumentException("Metadata is missing"));
     when(outboxRepository.deleteBatch(any(), any(), any())).thenReturn(Future.succeededFuture(1));
 
     Future<Integer> result = auditOutboxService.processOutboxEventLogs(okapiHeaders);
@@ -171,12 +193,12 @@ public class AuditOutboxServiceTest {
       .withPayload(Json.encode(new AuditEntityWrapper<>(poLine, null, order)));
     when(outboxRepository.fetchEventLogs(any(), any())).thenReturn(Future.succeededFuture(List.of(eventLog)));
     when(outboxRepository.deleteBatch(any(), any(), any())).thenReturn(Future.succeededFuture(1));
-    when(producer.sendOrderLineEvent(any(), any(), any())).thenReturn(Future.succeededFuture(true));
+    when(producer.sendOrderLineEvent(any(), any(), any(), any())).thenReturn(Future.succeededFuture(true));
 
     Future<Integer> result = auditOutboxService.processOutboxEventLogs(okapiHeaders);
 
     assertTrue(result.succeeded());
-    verify(producer).sendOrderLineEvent(argThat(wrapper -> poLine.getId().equals(wrapper.entity().getId())
+    verify(producer).sendOrderLineEvent(eq("eventId"), argThat(wrapper -> poLine.getId().equals(wrapper.entity().getId())
       && "10000".equals(wrapper.parentEntity().getPoNumber())), eq(OrderLineAuditEvent.Action.EDIT), any());
   }
 
@@ -191,12 +213,12 @@ public class AuditOutboxServiceTest {
       .withPayload(Json.encode(poLine));
     when(outboxRepository.fetchEventLogs(any(), any())).thenReturn(Future.succeededFuture(List.of(eventLog)));
     when(outboxRepository.deleteBatch(any(), any(), any())).thenReturn(Future.succeededFuture(1));
-    when(producer.sendOrderLineEvent(any(), any(), any())).thenReturn(Future.succeededFuture(true));
+    when(producer.sendOrderLineEvent(any(), any(), any(), any())).thenReturn(Future.succeededFuture(true));
 
     Future<Integer> result = auditOutboxService.processOutboxEventLogs(okapiHeaders);
 
     assertTrue(result.succeeded());
-    verify(producer).sendOrderLineEvent(argThat(wrapper -> poLine.getId().equals(wrapper.entity().getId())
+    verify(producer).sendOrderLineEvent(eq("eventId"), argThat(wrapper -> poLine.getId().equals(wrapper.entity().getId())
       && wrapper.parentEntity() == null), eq(OrderLineAuditEvent.Action.EDIT), any());
   }
 
@@ -257,12 +279,12 @@ public class AuditOutboxServiceTest {
       .withPayload(Json.encode(new AuditEntityWrapper<>(piece, null, title)));
     when(outboxRepository.fetchEventLogs(any(), any())).thenReturn(Future.succeededFuture(List.of(eventLog)));
     when(outboxRepository.deleteBatch(any(), any(), any())).thenReturn(Future.succeededFuture(1));
-    when(producer.sendPieceEvent(any(), any(), any())).thenReturn(Future.succeededFuture(true));
+    when(producer.sendPieceEvent(any(), any(), any(), any())).thenReturn(Future.succeededFuture(true));
 
     Future<Integer> result = auditOutboxService.processOutboxEventLogs(okapiHeaders);
 
     assertTrue(result.succeeded());
-    verify(producer).sendPieceEvent(argThat(wrapper -> piece.getId().equals(wrapper.entity().getId())
+    verify(producer).sendPieceEvent(eq("eventId"), argThat(wrapper -> piece.getId().equals(wrapper.entity().getId())
       && "Test title".equals(wrapper.parentEntity().getTitle())), eq(PieceAuditEvent.Action.EDIT), any());
   }
 
@@ -280,12 +302,12 @@ public class AuditOutboxServiceTest {
       .withPayload(Json.encode(new AuditEntityWrapper<>(updatedPiece, originalPiece, title)));
     when(outboxRepository.fetchEventLogs(any(), any())).thenReturn(Future.succeededFuture(List.of(eventLog)));
     when(outboxRepository.deleteBatch(any(), any(), any())).thenReturn(Future.succeededFuture(1));
-    when(producer.sendPieceEvent(any(), any(), any())).thenReturn(Future.succeededFuture(true));
+    when(producer.sendPieceEvent(any(), any(), any(), any())).thenReturn(Future.succeededFuture(true));
 
     Future<Integer> result = auditOutboxService.processOutboxEventLogs(okapiHeaders);
 
     assertTrue(result.succeeded());
-    verify(producer).sendPieceEvent(argThat(wrapper -> Piece.ReceivingStatus.LATE == wrapper.entity().getReceivingStatus()
+    verify(producer).sendPieceEvent(eq("eventId"), argThat(wrapper -> Piece.ReceivingStatus.LATE == wrapper.entity().getReceivingStatus()
       && wrapper.originalEntity() != null
       && Piece.ReceivingStatus.EXPECTED == wrapper.originalEntity().getReceivingStatus()
       && "Test title".equals(wrapper.parentEntity().getTitle())), eq(PieceAuditEvent.Action.EDIT), any());
