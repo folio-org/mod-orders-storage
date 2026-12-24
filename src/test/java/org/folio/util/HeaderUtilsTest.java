@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 @CopilotGenerated(partiallyGenerated = true)
-class HeaderUtilsTest {
+public class HeaderUtilsTest {
 
   @Test
   void testExtractTenantFromHeaders_List() {
