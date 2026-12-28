@@ -8,7 +8,6 @@ import static org.folio.util.AuditUtils.copyCreatedMetadata;
 import java.util.Date;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 import org.folio.event.AuditEventType;
 import org.folio.event.dto.AuditEntityWrapper;
@@ -48,16 +47,18 @@ public class AuditEventProducer {
    * Sends event for order change(Create, Edit, Delete) to kafka.
    * OrderId is used as partition key to send all events for particular order to the same partition.
    *
+   * @param eventId      the event id, the same on every re-send of the outbox row
    * @param order        the event payload
    * @param eventAction  the event action
    * @param okapiHeaders the okapi headers
    * @return future with true if sending was success or failed future in another case
    */
-  public Future<Boolean> sendOrderEvent(AuditEntityWrapper<PurchaseOrder, Void> orderWrapper,
+  public Future<Boolean> sendOrderEvent(String eventId,
+                                        AuditEntityWrapper<PurchaseOrder, Void> orderWrapper,
                                         OrderAuditEvent.Action eventAction,
                                         Map<String, String> okapiHeaders) {
     var order = orderWrapper.entity();
-    var event = getOrderEvent(order, orderWrapper.originalEntity(), eventAction);
+    var event = getOrderEvent(eventId, order, orderWrapper.originalEntity(), eventAction);
     log.info("Starting to send event with id: {} for Order to Kafka for orderId: {}", event.getId(), order.getId());
     return sendToKafka(AuditEventType.ACQ_ORDER_CHANGED, event, okapiHeaders, event.getOrderId(), EntityType.ORDER)
       .onFailure(t -> log.warn("sendOrderEvent failed, order id={}", order.getId(), t));
@@ -67,16 +68,18 @@ public class AuditEventProducer {
    * Sends change event for order line to kafka.
    * OrderLineId is used as partition key to send all events for particular order to the same partition.
    *
+   * @param eventId      the event id, the same on every re-send of the outbox row
    * @param poLine       the event payload
    * @param eventAction  the event action
    * @param okapiHeaders the okapi headers
    * @return future with true if sending was success or failed future otherwise
    */
-  public Future<Boolean> sendOrderLineEvent(AuditEntityWrapper<PoLine, PurchaseOrder> poLineWrapper,
+  public Future<Boolean> sendOrderLineEvent(String eventId,
+                                            AuditEntityWrapper<PoLine, PurchaseOrder> poLineWrapper,
                                             OrderLineAuditEvent.Action eventAction,
                                             Map<String, String> okapiHeaders) {
     var poLine = poLineWrapper.entity();
-    var event = getOrderLineEvent(poLine, poLineWrapper.originalEntity(), poLineWrapper.parentEntity(), eventAction);
+    var event = getOrderLineEvent(eventId, poLine, poLineWrapper.originalEntity(), poLineWrapper.parentEntity(), eventAction);
     log.info("Starting to send event with id: {} for Order Line to Kafka for orderLineId: {}", event.getId(), poLine.getId());
     return sendToKafka(AuditEventType.ACQ_ORDER_LINE_CHANGED, event, okapiHeaders, event.getOrderLineId(), EntityType.ORDER_LINE)
       .onFailure(t -> log.warn("sendOrderLineEvent failed, poLine id={}", poLine.getId(), t));
@@ -86,29 +89,31 @@ public class AuditEventProducer {
    * Sends change event for piece to kafka.
    * PieceId is used as partition key to send all events for particular piece to the same partition.
    *
+   * @param eventId      the event id, the same on every re-send of the outbox row
    * @param piece        the event payload
    * @param eventAction  the event action
    * @param okapiHeaders the okapi headers
    * @return future with true if sending was success or failed future otherwise
    */
-  public Future<Boolean> sendPieceEvent(AuditEntityWrapper<Piece, Title> pieceWrapper,
+  public Future<Boolean> sendPieceEvent(String eventId,
+                                        AuditEntityWrapper<Piece, Title> pieceWrapper,
                                         PieceAuditEvent.Action eventAction,
                                         Map<String, String> okapiHeaders) {
     var piece = pieceWrapper.entity();
-    var event = getPieceEvent(piece, pieceWrapper.originalEntity(), pieceWrapper.parentEntity(), eventAction);
+    var event = getPieceEvent(eventId, piece, pieceWrapper.originalEntity(), pieceWrapper.parentEntity(), eventAction);
     log.info("Starting to send event with id: {} for Piece to Kafka for pieceId: {}", event.getId(), piece.getId());
     return sendToKafka(AuditEventType.ACQ_PIECE_CHANGED, event, okapiHeaders, event.getPieceId(), EntityType.PIECE)
       .onFailure(t -> log.warn("sendPieceEvent failed, piece id={}", piece.getId(), t));
   }
 
-  private OrderAuditEvent getOrderEvent(@Nonnull PurchaseOrder order, @Nullable PurchaseOrder originalOrder, OrderAuditEvent.Action eventAction) {
+  private OrderAuditEvent getOrderEvent(String eventId, @Nonnull PurchaseOrder order, @Nullable PurchaseOrder originalOrder, OrderAuditEvent.Action eventAction) {
     var metadata = getMetadataOrThrow(order::getMetadata, order::getId);
     var originalSnapshot = convertToSnapshot(originalOrder, OrderSnapshot.class);
     var snapshot = convertToSnapshot(order, OrderSnapshot.class);
     Optional.ofNullable(snapshot).map(OrderSnapshot::getMetadata)
       .ifPresent(snapshotMetadata -> copyCreatedMetadata(Optional.ofNullable(originalSnapshot).map(OrderSnapshot::getMetadata).orElse(null), snapshotMetadata));
     return new OrderAuditEvent()
-      .withId(UUID.randomUUID().toString())
+      .withId(eventId)
       .withAction(eventAction)
       .withOrderId(order.getId())
       .withEventDate(new Date())
@@ -118,7 +123,7 @@ public class AuditEventProducer {
       .withOrderSnapshot(snapshot);
   }
 
-  OrderLineAuditEvent getOrderLineEvent(@Nonnull PoLine poLine, @Nullable PoLine originalPoLine,
+  OrderLineAuditEvent getOrderLineEvent(String eventId, @Nonnull PoLine poLine, @Nullable PoLine originalPoLine,
                                         @Nullable PurchaseOrder order, OrderLineAuditEvent.Action eventAction) {
     var metadata = getMetadataOrThrow(poLine::getMetadata, poLine::getId);
     var originalSnapshot = convertToSnapshot(originalPoLine, OrderLineSnapshot.class);
@@ -126,7 +131,7 @@ public class AuditEventProducer {
     Optional.ofNullable(snapshot).map(OrderLineSnapshot::getMetadata)
       .ifPresent(snapshotMetadata -> copyCreatedMetadata(Optional.ofNullable(originalSnapshot).map(OrderLineSnapshot::getMetadata).orElse(null), snapshotMetadata));
     return new OrderLineAuditEvent()
-      .withId(UUID.randomUUID().toString())
+      .withId(eventId)
       .withAction(eventAction)
       .withOrderId(poLine.getPurchaseOrderId())
       .withOrderLineId(poLine.getId())
@@ -138,7 +143,7 @@ public class AuditEventProducer {
       .withOrderSnapshot(convertToSnapshot(order, OrderSnapshot.class));
   }
 
-  PieceAuditEvent getPieceEvent(@Nonnull Piece piece, @Nullable Piece originalPiece,
+  PieceAuditEvent getPieceEvent(String eventId, @Nonnull Piece piece, @Nullable Piece originalPiece,
                                 @Nullable Title title, PieceAuditEvent.Action eventAction) {
     var metadata = getMetadataOrThrow(piece::getMetadata, piece::getId);
     var originalSnapshot = convertToSnapshot(originalPiece, PieceSnapshot.class);
@@ -146,7 +151,7 @@ public class AuditEventProducer {
     Optional.ofNullable(snapshot).map(PieceSnapshot::getMetadata)
       .ifPresent(snapshotMetadata -> copyCreatedMetadata(Optional.ofNullable(originalSnapshot).map(PieceSnapshot::getMetadata).orElse(null), snapshotMetadata));
     return new PieceAuditEvent()
-      .withId(UUID.randomUUID().toString())
+      .withId(eventId)
       .withAction(eventAction)
       .withPieceId(piece.getId())
       .withEventDate(new Date())

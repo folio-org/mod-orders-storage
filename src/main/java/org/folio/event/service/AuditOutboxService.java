@@ -98,17 +98,17 @@ public class AuditOutboxService {
           case ORDER -> {
             var entityWrapper = decodeOutboxPayload(eventLog.getPayload(), PurchaseOrder.class, Void.class);
             OrderAuditEvent.Action action = OrderAuditEvent.Action.fromValue(eventLog.getAction());
-            return producer.sendOrderEvent(entityWrapper, action, okapiHeaders);
+            return producer.sendOrderEvent(eventLog.getEventId(), entityWrapper, action, okapiHeaders);
           }
           case ORDER_LINE -> {
             var entityWrapper = decodeOutboxPayload(eventLog.getPayload(), PoLine.class, PurchaseOrder.class);
             OrderLineAuditEvent.Action action = OrderLineAuditEvent.Action.fromValue(eventLog.getAction());
-            return producer.sendOrderLineEvent(entityWrapper, action, okapiHeaders);
+            return producer.sendOrderLineEvent(eventLog.getEventId(), entityWrapper, action, okapiHeaders);
           }
           case PIECE -> {
             var entityWrapper = decodeOutboxPayload(eventLog.getPayload(), Piece.class, Title.class);
             PieceAuditEvent.Action action = PieceAuditEvent.Action.fromValue(eventLog.getAction());
-            return producer.sendPieceEvent(entityWrapper, action, okapiHeaders);
+            return producer.sendPieceEvent(eventLog.getEventId(), entityWrapper, action, okapiHeaders);
           }
           default -> throw new IllegalStateException("Missing handler for events with entityType: " + eventLog.getEntityType());
         }

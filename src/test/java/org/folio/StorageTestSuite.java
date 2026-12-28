@@ -78,6 +78,8 @@ import org.folio.rest.persist.DBClientTest;
 import org.folio.rest.persist.ExceptionUtilTest;
 import org.folio.services.calendar.CalendarTriggerServiceTest;
 import org.folio.util.AuditUtilsTest;
+import org.folio.util.HeaderUtilsTest;
+import org.folio.util.InventoryUtilsTest;
 import org.folio.rest.persist.PostgresClient;
 import org.folio.rest.tools.client.test.HttpClientMock2;
 import org.folio.rest.tools.utils.NetworkUtils;
@@ -89,6 +91,8 @@ import org.folio.services.lines.PoLinesServiceTest;
 import org.folio.services.migration.ConfigurationMigrationServiceTest;
 import org.folio.services.migration.FiscalYearMigrationServiceTest;
 import org.folio.services.piece.PieceServiceTest;
+import org.folio.services.setting.CommonSettingsServiceTest;
+import org.folio.services.setting.SettingServiceTest;
 import org.folio.services.title.TitleServiceTest;
 import org.folio.spring.SpringContextUtil;
 import org.junit.jupiter.api.AfterAll;
@@ -436,4 +440,16 @@ public class StorageTestSuite {
 
   @Nested
   class CalendarTriggerConsumerTestNested extends CalendarTriggerConsumerTest {}
+
+  @Nested
+  class CommonSettingsServiceTestNested extends CommonSettingsServiceTest {}
+
+  @Nested
+  class SettingServiceTestNested extends SettingServiceTest {}
+
+  @Nested
+  class HeaderUtilsTestNested extends HeaderUtilsTest {}
+
+  @Nested
+  class InventoryUtilsTestNested extends InventoryUtilsTest {}
 }
