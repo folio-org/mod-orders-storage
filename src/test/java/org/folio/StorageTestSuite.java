@@ -43,6 +43,7 @@ import org.folio.event.handler.ItemCreateAsyncRecordHandlerTest;
 import org.folio.event.handler.ItemUpdateAsyncRecordHandlerTest;
 import org.folio.event.service.AuditOutboxServiceTest;
 import org.folio.kafka.KafkaTopicNameHelper;
+import org.folio.kafka.services.ModuleIdResolver;
 import org.folio.okapi.common.XOkapiHeaders;
 import org.folio.orders.lines.update.OrderLineUpdateInstanceHandlerTest;
 import org.folio.postgres.testing.PostgresTesterContainer;
@@ -95,6 +96,7 @@ import org.folio.services.setting.CommonSettingsServiceTest;
 import org.folio.services.setting.SettingServiceTest;
 import org.folio.services.title.TitleServiceTest;
 import org.folio.spring.SpringContextUtil;
+import org.folio.verticles.MixedVersionConsumersTest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
@@ -131,6 +133,7 @@ public class StorageTestSuite {
   private static final String KAFKA_PORT = "KAFKA_PORT";
   private static final String KAFKA_ENV = "ENV";
   private static final String OKAPI_URL_KEY = "OKAPI_URL";
+  public static final String MODULE_VERSION = "1.0.0";
   public static final int mockPort = NetworkUtils.nextFreePort();
 
   private StorageTestSuite() {}
@@ -197,6 +200,7 @@ public class StorageTestSuite {
     System.setProperty(KAFKA_PORT, kafkaContainer.getFirstMappedPort() + "");
     System.setProperty(KAFKA_ENV, KAFKA_ENV_VALUE);
     System.setProperty(OKAPI_URL_KEY, "http://localhost:" + mockPort);
+    System.setProperty(ModuleIdResolver.MODULE_VERSION, MODULE_VERSION);
 
     // Set X-Okapi-Url header for all requests
     RestAssured.requestSpecification = RestAssured.given().header(URL_HEADER);
@@ -440,6 +444,9 @@ public class StorageTestSuite {
 
   @Nested
   class CalendarTriggerConsumerTestNested extends CalendarTriggerConsumerTest {}
+
+  @Nested
+  class MixedVersionConsumersTestNested extends MixedVersionConsumersTest {}
 
   @Nested
   class CommonSettingsServiceTestNested extends CommonSettingsServiceTest {}

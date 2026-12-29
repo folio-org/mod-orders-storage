@@ -8,6 +8,9 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.folio.config.ApplicationConfig;
 import org.folio.dbschema.ObjectMapperTool;
+import org.folio.kafka.SimpleConfigurationReader;
+import org.folio.kafka.filtering.TenantEntitlementFilterProperties;
+import org.folio.kafka.services.ModuleIdResolver;
 import org.folio.rest.resource.interfaces.InitAPI;
 import org.folio.spring.SpringContextUtil;
 import org.folio.verticles.CalendarTriggerConsumersVerticle;
@@ -76,6 +79,7 @@ public class InitAPIs implements InitAPI {
   @Override
   public void init(Vertx vertx, Context context, Handler<AsyncResult<Boolean>> resultHandler) {
     vertx.executeBlocking(() -> {
+      checkModuleVersion();
       initDatabindCodec();
       initSpringContext(vertx, context);
       initKafkaConsumersVerticles(vertx)
@@ -88,6 +92,9 @@ public class InitAPIs implements InitAPI {
           }
         });
       return true;
+    }).onFailure(t -> {
+      log.error("Failure to init API", t);
+      resultHandler.handle(Future.failedFuture(t));
     });
   }
 
@@ -103,6 +110,14 @@ public class InitAPIs implements InitAPI {
     SpringContextUtil.init(vertx, context, ApplicationConfig.class);
     SpringContextUtil.autowireDependencies(this, context);
     log.info("initSpringContext:: Spring context was successfully started");
+  }
+
+  private void checkModuleVersion() {
+    if (TenantEntitlementFilterProperties.isEnabled()
+      && SimpleConfigurationReader.getValue(ModuleIdResolver.MODULE_VERSION, null) == null) {
+      throw new IllegalStateException(ModuleIdResolver.MODULE_VERSION + " must be set to the exact module version, the same as "
+        + "in the sidecar, when the Kafka tenant filter is enabled");
+    }
   }
 
   private Future<?> initKafkaConsumersVerticles(Vertx vertx) {
