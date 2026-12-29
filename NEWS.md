@@ -7,6 +7,7 @@
 * [MODORDSTOR-522](https://folio-org.atlassian.net/browse/MODORDSTOR-522) - Support deprecated flag on acquisition methods
 * [THUN-291](https://folio-org.atlassian.net/browse/THUN-291) - mod-orders-storage: process calendar trigger events
 * [THUN-387](https://folio-org.atlassian.net/browse/THUN-387) - Keep the same event id when an audit event is sent again from the outbox
+* [MODORDSTOR-529](https://folio-org.atlassian.net/browse/MODORDSTOR-529) - Support several module versions in one cluster: version-specific Kafka consumer groups and tenant filtering, set the `MODULE_VERSION` environment variable to use the filter
 
 ## 14.0.0 - Released (Trillium R1 2025)
 The primary focus of this release was to upgrade to Vert.x 5.0, implement FQM entity types, improve batch processing and audit logging, and enhance receiving functionality.

@@ -15,7 +15,9 @@ import org.folio.kafka.AsyncRecordHandler;
 import org.folio.kafka.GlobalLoadSensor;
 import org.folio.kafka.KafkaConfig;
 import org.folio.kafka.KafkaConsumerWrapper;
+import org.folio.kafka.OffsetResetStrategy;
 import org.folio.kafka.SubscriptionDefinition;
+import org.folio.kafka.services.ModuleIdResolver;
 import org.folio.rest.tools.utils.ModuleName;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.support.AbstractApplicationContext;
@@ -23,7 +25,6 @@ import org.springframework.context.support.AbstractApplicationContext;
 public abstract class AbstractConsumersVerticle<T> extends AbstractVerticle {
 
   protected static final Logger log = LogManager.getLogger();
-  protected static final String MODULE_ID = getModuleId();
   protected static final String TENANT_ID_PATTERN = "\\w{1,}";
 
   @Value("${kafka.export.orders.loadLimit:5}")
@@ -80,7 +81,7 @@ public abstract class AbstractConsumersVerticle<T> extends AbstractVerticle {
   }
 
   protected Future<KafkaConsumerWrapper<String, String>> createConsumer(T eventType,
-                                                                        String methodName,
+                                                                        String consumerName,
                                                                         SubscriptionDefinition subscriptionDefinition,
                                                                         AsyncRecordHandler<String, String> handler) {
     log.info("createConsumer:: creating consumer for event type: {}", eventType);
@@ -92,17 +93,14 @@ public abstract class AbstractConsumersVerticle<T> extends AbstractVerticle {
       .globalLoadSensor(new GlobalLoadSensor())
       .subscriptionDefinition(subscriptionDefinition)
       .processRecordErrorHandler((t, r) -> log.error("Failed to process event: {}", r, t))
+      .autoOffsetReset(OffsetResetStrategy.EARLIEST)
       .build();
 
-    String consumerName;
-    if (Objects.nonNull(methodName)) {
-      consumerName = String.format("%s_%s", MODULE_ID, methodName);
-    } else {
-      consumerName = MODULE_ID;
-    }
+    var moduleId = getModuleId();
+    var consumerGroupSuffix = Objects.nonNull(consumerName) ? moduleId + "_" + consumerName : moduleId;
 
-    log.info("createConsumer:: moduleId={}", consumerName);
-    return consumerWrapper.start(handler, consumerName)
+    log.info("createConsumer:: moduleId={}, consumerGroupSuffix={}", moduleId, consumerGroupSuffix);
+    return consumerWrapper.start(handler, consumerGroupSuffix, moduleId)
       .map(consumerWrapper)
       .onSuccess(consumers::add);
   }
@@ -118,8 +116,8 @@ public abstract class AbstractConsumersVerticle<T> extends AbstractVerticle {
       .mapEmpty();
   }
 
-  private static String getModuleId() {
-    return ModuleName.getModuleName().replace("_", "-") + "-" + ModuleName.getModuleVersion();
+  private String getModuleId() {
+    return ModuleIdResolver.resolve("mod-orders-storage", ModuleName.getModuleVersion());
   }
 }
 

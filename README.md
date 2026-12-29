@@ -107,6 +107,29 @@ equal one of the event's target dates, and publishes them to `NOTIFICATION_CALEN
 |---------------------------|---------------|--------------------------------------------------------------------------------------|
 | CALENDAR_MATCH_CHUNK_SIZE | 500           | Number of matches (orders or order lines) in one `NOTIFICATION_CALENDAR_MATCH` event |
 
+### Kafka consumers in a mixed-version deployment
+Several versions of the module can run in one cluster, each serving its own tenants. The consumer groups contain the exact
+module id (`mod-orders-storage-<MODULE_VERSION>`), so every version receives all events, and with the tenant filter enabled it
+processes only the events of the tenants entitled to it. The events must have the `x-okapi-tenant` or `folio.tenantId` header.
+
+| Consumer | Consumer group |
+|---|---|
+| EDI export history, calendar trigger, inventory item create, inventory holding create | `<event type>.<module id>` |
+| Inventory item update, inventory holding update | `<event type>.<module id>_<verticle name>`: they read the same topics as the create consumers and need their own groups |
+
+A new module version starts with new consumer groups. All consumers use `earliest`, so a new group also reads the events
+that are still retained in the topics.
+
+| Environment variable | Default value | Description |
+|---|---|---|
+| `MODULE_VERSION` | Version from `pom.xml` | Exact module version including the CI build number. Must exactly match the `MODULE_VERSION` of the associated sidecar. The default has no build number, so the variable is required when the tenant filter is enabled: the module does not start without it. |
+| `OKAPI_URL` | `http://okapi:9130` | URL of the sidecar container, used to look up the entitled tenants. |
+| `KAFKA_TENANT_FILTER_ENABLED` | `false` | Set to `true` to enable tenant-aware Kafka filtering. |
+| `KAFKA_TENANT_FILTER_TENANT_DISABLED_STRATEGY` | `SKIP` | Strategy applied when a message's tenant is not entitled to this module version. Supported values: `ACCEPT`, `SKIP`, `FAIL`. |
+| `KAFKA_TENANT_FILTER_ALL_TENANTS_DISABLED_STRATEGY` | `FAIL` | Strategy applied when no tenants are entitled to this module version. Must be set to `SKIP` in mixed-version environments. |
+| `KAFKA_TENANT_FILTER_ENTITLEMENT_REFRESH_INTERVAL_SECONDS` | `900` | Interval, in seconds, for refreshing the entitlement cache from the sidecar. |
+| `KAFKA_TENANT_FILTER_ENTITLEMENT_LOOKUP_TIMEOUT_SECONDS` | `5` | Timeout, in seconds, for an entitlement lookup request to the sidecar. |
+
 ### Issue tracker
 
 See project [MODORDSTOR](https://issues.folio.org/browse/MODORDSTOR)

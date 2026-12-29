@@ -246,6 +246,13 @@
         "essential": false
       },
       {
+        "name": "MODULE_VERSION",
+        "value": null,
+        "description": "Exact module version including the CI build number, must match the sidecar's MODULE_VERSION. Identifies the Kafka consumer groups and the module id for tenant entitlement lookups. If it is not set, the version from pom.xml is used, but with KAFKA_TENANT_FILTER_ENABLED=true the module does not start",
+        "type": "CONFIG",
+        "essential": true
+      },
+      {
         "name": "JAVA_OPTIONS",
         "value": "-Dhttp.port=8082",
         "description": "JVM options for the module process. -Dhttp.port=8082 moves RMB off its default port 8081, which the Eureka sidecar uses; it must match the sidecar's MODULE_URL. Heap sizing comes from the java block.",
