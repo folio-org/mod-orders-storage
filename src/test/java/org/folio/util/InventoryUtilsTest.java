@@ -22,7 +22,7 @@ import static org.folio.event.dto.InstanceFields.TITLE;
 import static org.junit.jupiter.api.Assertions.*;
 
 @CopilotGenerated(partiallyGenerated = true)
-class InventoryUtilsTest {
+public class InventoryUtilsTest {
 
   @Test
   void testGetInstanceTitle() {
